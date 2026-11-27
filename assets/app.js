@@ -7,6 +7,7 @@
 
 import { parseText } from './parser.js';
 import { buildICS, icsFilename } from './ics.js';
+import { makeAutoBackup } from './auto-backup.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -54,6 +55,37 @@ const state = {
 
 /* ---------------------------------------------------------------- storage */
 
+const storedData = () => JSON.stringify({
+  calendars: state.calendars, calendar: state.calendar, options: state.options, text: state.text,
+});
+const autoBackup = makeAutoBackup({
+  id: 'batch-calendar',
+  scope: 'Backs up saved calendar names, options and pasted event text; not events already added to Apple Calendar. No copy is uploaded.',
+  capture: storedData,
+  validate(raw) {
+    const value = JSON.parse(raw);
+    if (!value || !Array.isArray(value.calendars) || !value.calendars.length ||
+        !value.calendars.every(c => typeof c === 'string') ||
+        !value.calendars.includes(value.calendar) || typeof value.text !== 'string' ||
+        !value.options || !['MDY','DMY'].includes(value.options.dateOrder) ||
+        !/^\d{2}:\d{2}$/.test(value.options.defaultTime) ||
+        !Number.isFinite(value.options.defaultDuration) ||
+        typeof value.options.rollForward !== 'boolean' || typeof value.options.alarm !== 'string') {
+      throw Error('Invalid calendar backup');
+    }
+    return value;
+  },
+  restore(value) {
+    localStorage.setItem(STORE, JSON.stringify(value));
+    state.edits.clear();
+    state.removed.clear();
+    state.openId = null;
+    hydrateSavedState();
+  },
+});
+$('auto-backup').addEventListener('click', () => autoBackup.open()
+  .catch(() => toast('Auto Backup is unavailable in this browser.')));
+
 function load() {
   try {
     const saved = JSON.parse(localStorage.getItem(STORE) || '{}');
@@ -67,9 +99,9 @@ function load() {
 
 function save() {
   try {
-    localStorage.setItem(STORE, JSON.stringify({
-      calendars: state.calendars, calendar: state.calendar, options: state.options, text: state.text,
-    }));
+    const value = storedData();
+    localStorage.setItem(STORE, value);
+    void autoBackup.record(value);
   } catch { /* nothing worth breaking the app over */ }
 }
 
@@ -425,6 +457,7 @@ function showVersion() {
 
 /* -------------------------------------------------------------------- boot */
 
+function hydrateSavedState() {
 load();
 el.input.value = state.text;
 el.dateOrder.value = state.options.dateOrder;
@@ -434,4 +467,6 @@ el.alarm.value = state.options.alarm;
 el.rollForward.checked = state.options.rollForward;
 renderCalendars();
 refresh();
+}
+hydrateSavedState();
 registerServiceWorker();

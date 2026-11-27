@@ -6,7 +6,7 @@
  * Update (or every tab has closed).
  */
 
-const VERSION = '1.3.0';
+const VERSION = '1.3.1';
 const CACHE = `batch-calendar-${VERSION}`;
 
 const SHELL = [
@@ -14,6 +14,7 @@ const SHELL = [
   './index.html',
   './assets/styles.css',
   './assets/app.js',
+  './assets/auto-backup.js',
   './assets/parser.js',
   './assets/ics.js',
   './manifest.webmanifest',
